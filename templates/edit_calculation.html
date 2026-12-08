@@ -270,6 +270,19 @@ document.addEventListener('DOMContentLoaded', async () => {
   const editForm = document.getElementById('editCalculationForm');
   const previewResult = document.getElementById('previewResult');
   
+  // Strictly parse "1, 2.5, -3" into numbers. Unlike parseFloat, this rejects entries such
+  // as "5abc" or "abc" instead of silently dropping/truncating them.
+  // Returns { values, invalid } where invalid is the first bad entry (or null).
+  function parseNumberList(text) {
+    const tokens = text.split(',').map(t => t.trim()).filter(t => t !== '');
+    for (const tok of tokens) {
+      if (!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(tok)) {
+        return { values: [], invalid: tok };
+      }
+    }
+    return { values: tokens.map(Number), invalid: null };
+  }
+
   // Function to calculate result for preview
   function calculatePreview(type, inputs) {
     if (!inputs || inputs.length < 2) {
@@ -423,11 +436,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     const submitButton = e.target.querySelector('button[type="submit"]');
     const originalButtonContent = submitButton.innerHTML;
     
-    // Parse input string into an array of floats
-    const newInputs = calcInputsInput.value
-      .split(',')
-      .map(num => parseFloat(num.trim()))
-      .filter(num => !isNaN(num));
+    // Parse input string into an array of numbers (strict: rejects "abc", "5abc", ...)
+    const { values: newInputs, invalid } = parseNumberList(calcInputsInput.value);
+
+    // Reject non-numeric entries instead of silently dropping them
+    if (invalid !== null) {
+      showError(`"${invalid}" is not a valid number. Use numbers separated by commas.`);
+      calcInputsInput.classList.add('border-red-500', 'bg-red-50');
+      calcInputsInput.focus();
+      calcInputsInput.addEventListener('input', () => {
+        calcInputsInput.classList.remove('border-red-500', 'bg-red-50');
+      }, { once: true });
+      return;
+    }
 
     // Validate inputs
     if (newInputs.length < 2) {

@@ -185,6 +185,22 @@ document.addEventListener('DOMContentLoaded', function() {
     });
   }
 
+  // Operations the API accepts
+  const VALID_TYPES = ['addition', 'subtraction', 'multiplication', 'division'];
+
+  // Strictly parse "1, 2.5, -3" into numbers. Unlike parseFloat, this rejects entries such
+  // as "5abc" or "abc" instead of silently dropping/truncating them.
+  // Returns { values, invalid } where invalid is the first bad entry (or null).
+  function parseNumberList(text) {
+    const tokens = text.split(',').map(t => t.trim()).filter(t => t !== '');
+    for (const tok of tokens) {
+      if (!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(tok)) {
+        return { values: [], invalid: tok };
+      }
+    }
+    return { values: tokens.map(Number), invalid: null };
+  }
+
   // Alert helper functions
   function showError(msg) {
     const errorAlert = document.getElementById('errorAlert');
@@ -406,12 +422,23 @@ document.addEventListener('DOMContentLoaded', function() {
     const originalButtonContent = submitButton.innerHTML;
     
     const inputsVal = document.getElementById('calcInputs').value;
-    const inputs = inputsVal.split(',')
-      .map(num => parseFloat(num.trim()))
-      .filter(num => !isNaN(num));
+    const calcTypeValue = document.getElementById('calcType').value;
+    const { values: inputs, invalid } = parseNumberList(inputsVal);
 
-    if (inputs.length < 2) {
-      showError('Please enter at least two valid numbers, separated by commas');
+    // Client-side validation (mirrors the Pydantic rules on the back end)
+    let validationError = null;
+    if (invalid !== null) {
+      validationError = `"${invalid}" is not a valid number. Use numbers separated by commas.`;
+    } else if (inputs.length < 2) {
+      validationError = 'Please enter at least two valid numbers, separated by commas';
+    } else if (!VALID_TYPES.includes(calcTypeValue)) {
+      validationError = 'Please choose a valid operation type';
+    } else if (calcTypeValue === 'division' && inputs.slice(1).some(n => n === 0)) {
+      validationError = 'Division by zero is not allowed';
+    }
+
+    if (validationError) {
+      showError(validationError);
       
       // Highlight the input field with an error state
       const inputField = document.getElementById('calcInputs');
